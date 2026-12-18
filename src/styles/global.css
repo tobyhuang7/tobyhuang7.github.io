@@ -52,6 +52,12 @@ html[data-palette='music'] {
 	--header: #f8efe4;
 	--header-stuck: rgb(248 239 228 / 72%);
 	--shadow: rgb(90 40 50 / 22%);
+	/* Show groups on the Music & Theater timeline; each passes 4.5:1 on --bg. */
+	--group-orchestra: #8d3a4c;
+	--group-choir: #2d5b94;
+	--group-chamber: #2b6e4f;
+	--group-theater: #b0306a;
+	--group-outreach: #a14d0f;
 }
 
 html[data-palette='music'][data-theme='dark'] {
@@ -61,6 +67,11 @@ html[data-palette='music'][data-theme='dark'] {
 	--header: #221318;
 	--header-stuck: rgb(34 19 24 / 72%);
 	--shadow: rgb(0 0 0 / 45%);
+	--group-orchestra: #e4b15a;
+	--group-choir: #8fb8ee;
+	--group-chamber: #86cfa8;
+	--group-theater: #f29bc4;
+	--group-outreach: #f09a6c;
 }
 
 html[data-palette='writing'] {
