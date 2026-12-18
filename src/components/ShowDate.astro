@@ -1,0 +1,32 @@
+---
+/**
+ * A concert date for the show timeline, e.g. "Jan. 16, 7:30pm".
+ * The year only shows without JavaScript; with it, the timeline groups
+ * shows under year headings instead.
+ */
+interface Props {
+	startsAt?: string;
+}
+
+const { startsAt } = Astro.props;
+const match = startsAt?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+
+const months = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
+
+const parts = match
+	? (() => {
+			const [year, month, day, hour24] = [1, 2, 3, 4].map((i) => Number(match[i]));
+			return {
+				date: `${months[month - 1]} ${day}`,
+				year,
+				time: `${hour24 % 12 || 12}:${match[5]}${hour24 >= 12 ? 'pm' : 'am'}`,
+			};
+		})()
+	: undefined;
+---
+
+{
+	parts && (
+		<time datetime={startsAt}>{parts.date}<span class="year">, {parts.year}</span>, {parts.time}</time>
+	)
+}

@@ -2,13 +2,13 @@
 import Header from './Header.astro';
 import { nav, sections } from '../data/portfolio';
 
-const shows = (sections.find((section) => section.slug === 'music-and-film')?.projects ?? [])
+const shows = (sections.find((section) => section.slug === 'music-and-theater')?.projects ?? [])
 	.filter((project) => project.startsAt)
 	.slice()
 	.sort((a, b) => Date.parse(a.startsAt!) - Date.parse(b.startsAt!));
 
 const facts = [
-	{ figure: '2,600+', detail: 'in Woolsey Hall for the Halloween Show', href: '/music-and-film' },
+	{ figure: '2,600+', detail: 'in Woolsey Hall for the Halloween Show', href: '/music-and-theater' },
 	{ figure: '4+', detail: 'cities for organized benefit concerts' },
 	{ figure: '12', detail: 'years playing the violin' },
 	{
@@ -116,7 +116,7 @@ const interests = [
 									data-starts={project.startsAt}
 									data-tickets={project.ticketsAt}
 								>
-									<a href={`/music-and-film#${project.id}`} aria-label={project.title}>
+									<a href={`/music-and-theater#${project.id}`} aria-label={project.title}>
 										<img src={project.image} alt="" width="1880" height="940" />
 										<span class="thumb-caption">
 											<strong>{project.title}</strong>
@@ -809,23 +809,23 @@ const interests = [
 		color: #181d3b;
 	}
 
-	.tabs a[href='/music-and-film'] {
+	.tabs a[href='/music-and-theater'] {
 		background: #f8efe4;
 		color: #8d3a4c;
 	}
 
-	.tabs a[href='/music-and-film'] small {
+	.tabs a[href='/music-and-theater'] small {
 		color: #3a2a2c;
 	}
 
-	.tabs a[href='/music-and-film']:hover,
-	.tabs a[href='/music-and-film']:focus-visible {
+	.tabs a[href='/music-and-theater']:hover,
+	.tabs a[href='/music-and-theater']:focus-visible {
 		background: #221318;
 		color: #e4b15a;
 	}
 
-	.tabs a[href='/music-and-film']:hover small,
-	.tabs a[href='/music-and-film']:focus-visible small {
+	.tabs a[href='/music-and-theater']:hover small,
+	.tabs a[href='/music-and-theater']:focus-visible small {
 		color: #f6efe6;
 	}
 
@@ -869,23 +869,23 @@ const interests = [
 		color: #f2f0ec;
 	}
 
-	:global(body[data-theme='dark']) .tabs a[href='/music-and-film'] {
+	:global(body[data-theme='dark']) .tabs a[href='/music-and-theater'] {
 		background: #221318;
 		color: #e4b15a;
 	}
 
-	:global(body[data-theme='dark']) .tabs a[href='/music-and-film'] small {
+	:global(body[data-theme='dark']) .tabs a[href='/music-and-theater'] small {
 		color: #f6efe6;
 	}
 
-	:global(body[data-theme='dark']) .tabs a[href='/music-and-film']:hover,
-	:global(body[data-theme='dark']) .tabs a[href='/music-and-film']:focus-visible {
+	:global(body[data-theme='dark']) .tabs a[href='/music-and-theater']:hover,
+	:global(body[data-theme='dark']) .tabs a[href='/music-and-theater']:focus-visible {
 		background: #e4b15a;
 		color: #221318;
 	}
 
-	:global(body[data-theme='dark']) .tabs a[href='/music-and-film']:hover small,
-	:global(body[data-theme='dark']) .tabs a[href='/music-and-film']:focus-visible small {
+	:global(body[data-theme='dark']) .tabs a[href='/music-and-theater']:hover small,
+	:global(body[data-theme='dark']) .tabs a[href='/music-and-theater']:focus-visible small {
 		color: #221318;
 	}
 

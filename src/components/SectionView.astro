@@ -1,8 +1,10 @@
 ---
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { PortfolioSection } from '../data/portfolio';
+import { showGroups, type PortfolioSection, type ProjectItem } from '../data/portfolio';
 import Header from './Header.astro';
+import ShowDate from './ShowDate.astro';
+import ShowPanel from './ShowPanel.astro';
 
 function imageSize(buf: Buffer) {
 	if (buf.length > 24 && buf[0] === 0x89 && buf.toString('ascii', 1, 4) === 'PNG') {
@@ -86,8 +88,10 @@ const past = withDate
 	.filter((project) => Date.parse(project.startsAt!) < now)
 	.sort((a, b) => Date.parse(b.startsAt!) - Date.parse(a.startsAt!));
 const projects = [...upcoming, ...past, ...section.projects.filter((project) => !project.startsAt)];
+const isMusic = section.slug === 'music-and-theater';
 const overlays = [
-	...projects.map((project) => ({ ...project, close: '#projects' })),
+	// On the timeline, closing a full-screen image goes back to that show's open details.
+	...projects.map((project) => ({ ...project, close: isMusic ? `#show-${project.id}` : '#projects' })),
 	...extras.flatMap((extra) =>
 		extra.projects.map((project) => ({ ...project, close: `#${extra.id}` })),
 	),
@@ -96,31 +100,18 @@ const overlays = [
 	captionParts: linkedCaption(project.caption, project.href),
 }));
 
-function showWhen(startsAt?: string) {
-	const match = startsAt?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-	if (!match) return '';
-	const months = [
-		'January',
-		'February',
-		'March',
-		'April',
-		'May',
-		'June',
-		'July',
-		'August',
-		'September',
-		'October',
-		'November',
-		'December',
-	];
-	const hour24 = Number(match[4]);
-	const suffix = hour24 >= 12 ? 'pm' : 'am';
-	const hour = hour24 % 12 || 12;
-	return `${months[Number(match[2]) - 1]} ${Number(match[3])}, ${match[1]}, ${hour}:${match[5]}${suffix}`;
-}
-
 const undated = section.projects.filter((project) => !project.startsAt);
-const isMusic = section.slug === 'music-and-film';
+
+// Groups that at least one show belongs to, in key order.
+const presentGroups = (Object.keys(showGroups) as (keyof typeof showGroups)[]).filter((group) =>
+	section.projects.some((project) => project.groups?.includes(group)),
+);
+
+// A show's dot takes its main group's color; a joint show splits it with the second group.
+function dotStyle(project: ProjectItem) {
+	const [first, second = first] = project.groups ?? [];
+	return first ? `--g1: var(--group-${first}); --g2: var(--group-${second})` : undefined;
+}
 
 function linkedCaption(caption: string, href?: string) {
 	const phrase = 'here.';
@@ -154,109 +145,86 @@ function linkedCaption(caption: string, href?: string) {
 			)}
 		</div>
 		{
-			dated.length > 0 && (
-				<section class="next-show" id="next-show" hidden aria-labelledby="next-show-title">
-					<h2 id="next-show-title" data-rise>Upcoming:</h2>
-					<div class="stage">
-						<div class="thumbs">
-							{
-								dated.map((project) => (
-									<a
-										data-pop
-										data-starts={project.startsAt}
-										class:list={{ portrait: isPortrait(project.image), poster: project.fit === 'contain' }}
-										href={`#${project.id}`}
-										aria-label={project.title}
-									>
-										<img src={project.image} alt="" width="800" height="520" />
-										<span class="thumb-caption">
-											<strong>{project.title}</strong>
-											<span>{project.caption}</span>
-										</span>
-									</a>
-								))
-							}
-						</div>
-					</div>
-				</section>
-			)
-		}
-		{
 			projects.length > 0 && isMusic && (
 				<section class="show-timeline" id="projects" aria-label="Shows">
+					<div class="group-key" id="group-key" role="group" aria-label="Show only one group" hidden>
+						<button type="button" data-group="all" aria-pressed="true">All</button>
+						{
+							presentGroups.map((group) => (
+								<button type="button" data-group={group} aria-pressed="false" style={`--g1: var(--group-${group})`}>
+									<span class="swatch" aria-hidden="true"></span>
+									{showGroups[group]}
+								</button>
+							))
+						}
+					</div>
 					<h2 id="future-shows-title" data-rise hidden={upcoming.length === 0}>
 						Future Shows
 					</h2>
 					<ol class="timeline" id="future-shows" hidden={upcoming.length === 0}>
 						{
 							upcoming.map((project) => (
-								<li data-starts={project.startsAt}>
+								<li data-show={project.id} data-starts={project.startsAt} data-groups={project.groups?.join(' ')} style={dotStyle(project)}>
 									<span class="dot" aria-hidden="true"></span>
 									<div class="event">
-										<button type="button" class="event-toggle" aria-expanded="false">
-											<time datetime={project.startsAt}>{showWhen(project.startsAt)}</time>
+										<button type="button" class="event-toggle" aria-expanded="false" aria-controls={`${project.id}-panel`}>
+											<span class="meta">
+												<ShowDate startsAt={project.startsAt} />
+												{project.role && <span class="part">{project.role}</span>}
+											</span>
 											<strong>{project.title}</strong>
 										</button>
-										<a
-											data-pop
-											inert
-											class:list={['event-card', { portrait: isPortrait(project.image) }]}
-											href={`#${project.id}`}
-										>
-											<span>
-												<img src={project.image} alt="" width="800" height="400" />
-											</span>
-										</a>
+										<ShowPanel project={project} portrait={isPortrait(project.image)} />
 									</div>
 								</li>
 							))
 						}
 					</ol>
+					<p class="timeline-empty" id="future-shows-empty" hidden></p>
 					<div class="timeline-break" id="past-shows-break" hidden={past.length + undated.length === 0}>
 						<h2 id="past-shows-title" data-rise>Past Shows</h2>
 					</div>
+					<div class="past-column">
 					<ol class="timeline" id="past-shows" hidden={past.length + undated.length === 0}>
 						{
 							past.map((project) => (
-								<li data-starts={project.startsAt}>
+								<li data-show={project.id} data-starts={project.startsAt} data-groups={project.groups?.join(' ')} style={dotStyle(project)}>
 									<span class="dot" aria-hidden="true"></span>
 									<div class="event">
-										<button type="button" class="event-toggle" aria-expanded="false">
-											<time datetime={project.startsAt}>{showWhen(project.startsAt)}</time>
+										<button type="button" class="event-toggle" aria-expanded="false" aria-controls={`${project.id}-panel`}>
+											<span class="meta">
+												<ShowDate startsAt={project.startsAt} />
+												{project.role && <span class="part">{project.role}</span>}
+											</span>
 											<strong>{project.title}</strong>
 										</button>
-										<a
-											data-pop
-											inert
-											class:list={['event-card', { portrait: isPortrait(project.image) }]}
-											href={`#${project.id}`}
-										>
-											<span>
-												<img src={project.image} alt="" width="800" height="400" />
-											</span>
-										</a>
+										<ShowPanel project={project} portrait={isPortrait(project.image)} />
 									</div>
 								</li>
 							))
 						}
 						{
 							undated.map((project) => (
-								<li>
+								<li data-show={project.id} data-groups={project.groups?.join(' ')} style={dotStyle(project)}>
 									<span class="dot" aria-hidden="true"></span>
 									<div class="event">
-										<button type="button" class="event-toggle" aria-expanded="false">
+										<button type="button" class="event-toggle" aria-expanded="false" aria-controls={`${project.id}-panel`}>
+											<span class="meta">
+												{project.role && <span class="part">{project.role}</span>}
+											</span>
 											<strong>{project.title}</strong>
 										</button>
-										<a data-pop inert class="event-card" href={`#${project.id}`}>
-											<span>
-												<img src={project.image} alt="" width="800" height="400" />
-											</span>
-										</a>
+										<ShowPanel project={project} portrait={isPortrait(project.image)} />
 									</div>
 								</li>
 							))
 						}
 					</ol>
+					<p class="timeline-empty" id="past-shows-empty" hidden></p>
+					<button type="button" class="show-more" id="past-shows-more" aria-controls="past-shows" aria-expanded="false" hidden>
+						Show more
+					</button>
+					</div>
 				</section>
 			)
 		}
@@ -308,79 +276,53 @@ function linkedCaption(caption: string, href?: string) {
 		)}
 		<script is:inline>
 			(function () {
-				var featured = document.getElementById('next-show');
 				var grid = document.getElementById('projects');
-				if (featured) {
-					var cards = Array.prototype.slice.call(featured.querySelectorAll('[data-starts]'));
-					var now = Date.now();
-					var next = null;
-					var nextTime = Infinity;
-					for (var i = 0; i < cards.length; i++) {
-						var time = Date.parse(cards[i].getAttribute('data-starts'));
-						if (time >= now && time < nextTime) {
-							next = cards[i];
-							nextTime = time;
-						}
+				// Hovering the next show, when it's the Halloween show, sets off a storm.
+				var addStorm = function (next) {
+				var played = false;
+				next.addEventListener('mouseenter', function () {
+					if (played) return;
+					played = true;
+					var width = window.innerWidth;
+					var height = window.innerHeight;
+					var spot = next.getBoundingClientRect();
+					var x1 = spot.left + spot.width / 2;
+					var y1 = spot.top + spot.height / 2;
+					var x = x1 + (Math.random() - 0.5) * Math.min(220, width * 0.2);
+					var y = 0;
+					var points = [];
+					var steps = 9;
+					for (var step = 0; step <= steps; step++) {
+						var t = step / steps;
+						var px = step === steps ? x1 : x + (x1 - x) * t + (Math.random() - 0.5) * 70;
+						var py = y + (y1 - y) * t;
+						points.push(px.toFixed(1) + ',' + py.toFixed(1));
 					}
-					for (var j = 0; j < cards.length; j++) {
-						if (cards[j] !== next) cards[j].remove();
+					var storm = document.createElement('div');
+					storm.className = 'storm';
+					storm.innerHTML =
+						'<div class="storm-flash"></div>' +
+						'<svg viewBox="0 0 ' + width + ' ' + height + '" aria-hidden="true">' +
+						'<polyline class="storm-glow" points="' + points.join(' ') + '"></polyline>' +
+						'<polyline class="storm-bolt" points="' + points.join(' ') + '"></polyline>' +
+						'</svg>';
+					for (var p = 0; p < 16; p++) {
+						var pumpkin = document.createElement('span');
+						pumpkin.className = 'storm-pumpkin';
+						pumpkin.textContent = '🎃';
+						pumpkin.style.left = Math.random() * 94 + '%';
+						pumpkin.style.fontSize = 1.3 + Math.random() * 1.7 + 'rem';
+						pumpkin.style.animationDuration = 1.15 + Math.random() * 1.15 + 's';
+						pumpkin.style.animationDelay = Math.random() * 0.28 + 's';
+						pumpkin.style.setProperty('--spin', Math.random() * 80 - 40 + 'deg');
+						storm.appendChild(pumpkin);
 					}
-					if (next) {
-						featured.hidden = false;
-						var dupe = grid && grid.querySelector('a[href="' + next.getAttribute('href') + '"]');
-						if (dupe) (dupe.closest('li') || dupe).remove();
-						if (
-							next.getAttribute('href') === '#halloween' &&
-							!window.matchMedia('(prefers-reduced-motion: reduce)').matches
-						) {
-							var played = false;
-							next.addEventListener('mouseenter', function () {
-								if (played) return;
-								played = true;
-								var width = window.innerWidth;
-								var height = window.innerHeight;
-								var spot = next.getBoundingClientRect();
-								var x1 = spot.left + spot.width / 2;
-								var y1 = spot.top + spot.height / 2;
-								var x = x1 + (Math.random() - 0.5) * Math.min(220, width * 0.2);
-								var y = 0;
-								var points = [];
-								var steps = 9;
-								for (var step = 0; step <= steps; step++) {
-									var t = step / steps;
-									var px = step === steps ? x1 : x + (x1 - x) * t + (Math.random() - 0.5) * 70;
-									var py = y + (y1 - y) * t;
-									points.push(px.toFixed(1) + ',' + py.toFixed(1));
-								}
-								var storm = document.createElement('div');
-								storm.className = 'storm';
-								storm.innerHTML =
-									'<div class="storm-flash"></div>' +
-									'<svg viewBox="0 0 ' + width + ' ' + height + '" aria-hidden="true">' +
-									'<polyline class="storm-glow" points="' + points.join(' ') + '"></polyline>' +
-									'<polyline class="storm-bolt" points="' + points.join(' ') + '"></polyline>' +
-									'</svg>';
-								for (var p = 0; p < 16; p++) {
-									var pumpkin = document.createElement('span');
-									pumpkin.className = 'storm-pumpkin';
-									pumpkin.textContent = '🎃';
-									pumpkin.style.left = Math.random() * 94 + '%';
-									pumpkin.style.fontSize = 1.3 + Math.random() * 1.7 + 'rem';
-									pumpkin.style.animationDuration = 1.15 + Math.random() * 1.15 + 's';
-									pumpkin.style.animationDelay = Math.random() * 0.28 + 's';
-									pumpkin.style.setProperty('--spin', Math.random() * 80 - 40 + 'deg');
-									storm.appendChild(pumpkin);
-								}
-								document.body.appendChild(storm);
-								next.classList.add('is-struck');
-								window.setTimeout(function () {
-									next.classList.remove('is-struck');
-									storm.remove();
-								}, 2600);
-							});
-						}
-					}
-				}
+					document.body.appendChild(storm);
+													window.setTimeout(function () {
+															storm.remove();
+					}, 2600);
+				});
+				};
 
 				if (grid) {
 					var futureList = document.getElementById('future-shows');
@@ -388,7 +330,12 @@ function linkedCaption(caption: string, href?: string) {
 					if (futureList && pastList) {
 						var items = Array.prototype.slice
 							.call(futureList.children)
-							.concat(Array.prototype.slice.call(pastList.children));
+							.concat(Array.prototype.slice.call(pastList.children))
+							.filter(function (item) {
+								if (!item.classList.contains('year-break')) return true;
+								item.remove();
+								return false;
+							});
 						var soon = [];
 						var earlier = [];
 						var undated = [];
@@ -406,15 +353,140 @@ function linkedCaption(caption: string, href?: string) {
 						earlier.sort(function (a, b) {
 							return Date.parse(b.getAttribute('data-starts')) - Date.parse(a.getAttribute('data-starts'));
 						});
-						for (var a = 0; a < soon.length; a++) futureList.appendChild(soon[a]);
+						// Append shows in order, with a year heading before each new year.
+						// Undated shows go last, under no heading.
+						var fillList = function (list, shows) {
+							var lastYear = '';
+							var nodes = [];
+							for (var s = 0; s < shows.length; s++) {
+								var year = (shows[s].getAttribute('data-starts') || '').slice(0, 4);
+								if (year && year !== lastYear) {
+									var heading = document.createElement('li');
+									heading.className = 'year-break';
+									heading.innerHTML = '<h3></h3>';
+									heading.firstChild.textContent = year;
+									list.appendChild(heading);
+									nodes.push(heading);
+									lastYear = year;
+								}
+								list.appendChild(shows[s]);
+								nodes.push(shows[s]);
+							}
+							return nodes;
+						};
+						fillList(futureList, soon);
+						// The soonest show leads Future Shows with a Next tag, and starts open.
+						if (soon[0]) {
+							soon[0].classList.add('is-next');
+							var tag = document.createElement('span');
+							tag.className = 'next-tag';
+							tag.textContent = 'Next';
+							var nextMeta = soon[0].querySelector('.meta');
+							if (nextMeta) nextMeta.insertBefore(tag, nextMeta.firstChild);
+							if (
+								soon[0].getAttribute('data-show') === 'halloween' &&
+								!window.matchMedia('(prefers-reduced-motion: reduce)').matches
+							)
+								addStorm(soon[0]);
+						}
 						var older = earlier.concat(undated);
-						for (var b = 0; b < older.length; b++) pastList.appendChild(older[b]);
+						fillList(pastList, older);
 						var futureTitle = document.getElementById('future-shows-title');
 						var pastBreak = document.getElementById('past-shows-break');
 						futureList.hidden = soon.length === 0;
 						if (futureTitle) futureTitle.hidden = soon.length === 0;
 						pastList.hidden = older.length === 0;
 						if (pastBreak) pastBreak.hidden = older.length === 0;
+
+						var moreButton = document.getElementById('past-shows-more');
+						var key = document.getElementById('group-key');
+						var futureEmpty = document.getElementById('future-shows-empty');
+						var pastEmpty = document.getElementById('past-shows-empty');
+						var pastShown = 5;
+						var filter = 'all';
+						var expanded = false;
+
+						var matches = function (show) {
+							if (filter === 'all') return true;
+							return (' ' + (show.getAttribute('data-groups') || '') + ' ').indexOf(' ' + filter + ' ') >= 0;
+						};
+
+						// Show the shows that match the filter, at most `limit` of them, and each
+						// year heading that still has a visible show under it. Returns the match count.
+						var layout = function (list, limit) {
+							var count = 0;
+							var heading = null;
+							Array.prototype.forEach.call(list.children, function (node) {
+								if (node.classList.contains('year-break')) {
+									node.hidden = true;
+									heading = node;
+									return;
+								}
+								// Undated shows sit after the last year and belong to no heading.
+								if (!node.hasAttribute('data-starts')) heading = null;
+								var match = matches(node);
+								if (match) count += 1;
+								var visible = match && (limit === null || count <= limit);
+								node.hidden = !visible;
+								if (visible && heading) {
+									heading.hidden = false;
+									heading = null;
+								}
+							});
+							return count;
+						};
+
+						var emptyNote = function (note, list, total, count, when) {
+							if (!note || total === 0) return;
+							list.hidden = count === 0;
+							note.hidden = count > 0;
+							var label = filter === 'all' ? '' : key.querySelector('[data-group="' + filter + '"]').textContent.trim() + ' ';
+							note.textContent = 'No ' + when + ' ' + label + 'shows.';
+						};
+
+						var render = function () {
+							var futureCount = layout(futureList, null);
+							var pastCount = layout(pastList, expanded ? null : pastShown);
+							emptyNote(futureEmpty, futureList, soon.length, futureCount, 'upcoming');
+							emptyNote(pastEmpty, pastList, older.length, pastCount, 'past');
+							if (moreButton) {
+								var extraShows = pastCount - pastShown;
+								moreButton.hidden = extraShows <= 0;
+								moreButton.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+								moreButton.textContent = expanded ? 'Show fewer' : 'Show ' + extraShows + ' more';
+							}
+						};
+
+						if (moreButton) {
+							moreButton.addEventListener('click', function () {
+								expanded = !expanded;
+								render();
+								if (expanded) {
+									var matching = older.filter(matches);
+									var firstExtra = matching[pastShown] && matching[pastShown].querySelector('.event-toggle');
+									if (firstExtra) firstExtra.focus({ preventScroll: true });
+								} else if (pastList.getBoundingClientRect().bottom < 0) {
+									pastList.scrollIntoView({ block: 'end' });
+								}
+							});
+						}
+
+						// The key doubles as a filter; it only appears when there are groups to choose between.
+						if (key && key.querySelectorAll('button').length > 2) {
+							key.hidden = false;
+							key.addEventListener('click', function (event) {
+								var choice = event.target.closest('button[data-group]');
+								if (!choice) return;
+								filter = choice.getAttribute('data-group');
+								expanded = false;
+								Array.prototype.forEach.call(key.querySelectorAll('button'), function (button) {
+									button.setAttribute('aria-pressed', button === choice ? 'true' : 'false');
+								});
+								render();
+							});
+						}
+
+						render();
 					} else {
 						var frame = grid.querySelector('.thumbs');
 						if (frame) {
@@ -442,22 +514,53 @@ function linkedCaption(caption: string, href?: string) {
 					}
 				}
 
-				var toggles = grid && grid.querySelectorAll('.event-toggle');
-				if (toggles) {
-					Array.prototype.forEach.call(toggles, function (toggle) {
-						var item = toggle.closest('li');
-						item.addEventListener('click', function (event) {
-							if (event.target.closest('.event-card')) return;
-							var row = toggle.closest('.event');
-							var open = row.classList.toggle('is-open');
-							toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-							var card = row.querySelector('.event-card');
-							if (!card) return;
-							if (open) card.removeAttribute('inert');
-							else card.setAttribute('inert', '');
-						});
+				// Show details: one panel open at a time, and #show-<id> links straight to one.
+				var shows = grid ? Array.prototype.slice.call(grid.querySelectorAll('li[data-show]')) : [];
+				var setOpen = function (item, open) {
+					var row = item.querySelector('.event');
+					var panel = item.querySelector('.event-panel');
+					row.classList.toggle('is-open', open);
+					item.querySelector('.event-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+					if (panel) panel.inert = !open;
+				};
+				var openShow = function (item, scroll) {
+					shows.forEach(function (other) {
+						if (other !== item) setOpen(other, false);
 					});
-				}
+					setOpen(item, true);
+					history.replaceState(null, '', '#show-' + item.getAttribute('data-show'));
+					if (scroll) item.scrollIntoView({ block: 'start', behavior: 'smooth' });
+				};
+				var closeShow = function (item) {
+					setOpen(item, false);
+					history.replaceState(null, '', location.pathname + location.search);
+				};
+				shows.forEach(function (item) {
+					setOpen(item, false);
+					item.addEventListener('click', function (event) {
+						// Links and the image inside the panel do their own thing.
+						if (event.target.closest('.event-panel')) return;
+						if (item.querySelector('.event').classList.contains('is-open')) closeShow(item);
+						else openShow(item, false);
+					});
+				});
+				var openFromHash = function (initial) {
+					var id = location.hash.indexOf('#show-') === 0 ? location.hash.slice(6) : '';
+					var item = id && shows.filter(function (show) {
+						return show.getAttribute('data-show') === id && show.isConnected;
+					})[0];
+					if (!item) {
+						var nextShow = initial === true && document.querySelector('li.is-next');
+						if (nextShow && !nextShow.hidden) setOpen(nextShow, true);
+						return;
+					}
+					// A show folded away under "Show more" needs the list expanded first.
+					var more = document.getElementById('past-shows-more');
+					if (item.hidden && more && more.getAttribute('aria-expanded') !== 'true') more.click();
+					if (!item.hidden) openShow(item, true);
+				};
+				openFromHash(true);
+				window.addEventListener('hashchange', openFromHash);
 
 				var button = document.getElementById('when-button');
 				var menu = document.getElementById('when-menu');
@@ -618,8 +721,7 @@ function linkedCaption(caption: string, href?: string) {
 	}
 
 	.grid-frame,
-	.extra,
-	.next-show .stage {
+	.extra {
 		container-type: inline-size;
 	}
 
@@ -627,14 +729,9 @@ function linkedCaption(caption: string, href?: string) {
 		padding: 0 0.65rem 1.5rem;
 	}
 
-	.next-show {
-		padding: 0 0 1.5rem;
-	}
-
 	.extra h2,
 	.grid-frame h2,
-	.show-timeline h2,
-	.next-show h2 {
+	.show-timeline h2 {
 		margin: 0.4rem 0 0.85rem;
 		text-align: center;
 		font-family: "Libre Baskerville", Palatino, Georgia, serif;
@@ -644,18 +741,8 @@ function linkedCaption(caption: string, href?: string) {
 		color: var(--accent);
 	}
 
-	.next-show h2 {
-		padding: 0 0.65rem;
-		font-size: clamp(2.15rem, 5vw, 3rem);
-	}
-
 	.grid-frame {
 		padding: 0 0.65rem 0.65rem;
-	}
-
-	.next-show .stage {
-		width: min(94vw, 80rem);
-		margin-inline: auto;
 	}
 
 	.grid-frame h2 {
@@ -718,7 +805,12 @@ function linkedCaption(caption: string, href?: string) {
 		height: 0.72rem;
 		margin-top: 0.32rem;
 		border-radius: 50%;
-		background: var(--accent);
+		/* Main group's color; a joint show's dot is split with its second group. */
+		background: linear-gradient(
+			135deg,
+			var(--g1, var(--accent)) 50%,
+			var(--g2, var(--g1, var(--accent))) 50%
+		);
 		justify-self: center;
 		position: relative;
 		z-index: 1;
@@ -743,67 +835,47 @@ function linkedCaption(caption: string, href?: string) {
 		background: transparent;
 		color: var(--accent);
 		font-family: "Libre Baskerville", Palatino, Georgia, serif;
-		font-style: italic;
 		font-size: 1.05rem;
 		line-height: 1.35;
 		text-align: left;
 		cursor: pointer;
 	}
 
-	.event-toggle time {
+	.event-toggle .meta {
 		grid-row: 1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.65rem;
 	}
 
-	.event-card {
-		grid-row: 2;
-		grid-column: 1;
-		z-index: 2;
+	/* Your part, right after the date: the line a visitor reads without opening anything. */
+	.part {
+		font-family: "Source Sans 3", "Segoe UI", sans-serif;
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--text);
+		opacity: 0.75;
 	}
+
 
 	.event-toggle strong {
-		grid-row: 3;
+		grid-row: 2;
 	}
 
-	.event-toggle:hover time,
+	.event-toggle:hover :global(time),
 	.event-toggle:hover strong,
-	.event-toggle:focus-visible time,
+	.event-toggle:focus-visible :global(time),
 	.event-toggle:focus-visible strong {
 		text-decoration: underline;
 		text-underline-offset: 0.22em;
 	}
 
-	.timeline time {
-		display: block;
-		width: 100%;
+	.timeline :global(time) {
 		font: inherit;
+		font-style: italic;
 		color: inherit;
 		cursor: pointer;
-	}
-
-	html.js .show-timeline .event .event-card {
-		display: block;
-		max-width: 100%;
-		min-width: 0;
-		max-height: 0;
-		opacity: 0;
-		overflow: hidden;
-		pointer-events: none;
-		animation: none;
-		transition:
-			max-height 0.42s cubic-bezier(0.2, 0.75, 0.2, 1),
-			opacity 0.28s ease;
-	}
-
-	.event-card > span {
-		display: block;
-		min-width: 0;
-		padding-top: 0.7rem;
-	}
-
-	html.js .show-timeline .event.is-open .event-card {
-		max-height: 36rem;
-		opacity: 1;
-		pointer-events: auto;
 	}
 
 	.timeline a {
@@ -811,29 +883,11 @@ function linkedCaption(caption: string, href?: string) {
 		text-decoration: none;
 	}
 
-	.timeline img {
-		display: block;
-		width: 100%;
-		max-width: 100%;
-		min-width: 0;
-		height: auto;
-		aspect-ratio: 2 / 1;
-		object-fit: contain;
-		background: #101426;
-		border-radius: 0.9rem;
-	}
-
-	.timeline a.portrait img {
-		aspect-ratio: 3 / 4;
-		max-width: 18rem;
-	}
-
 	.timeline strong {
 		display: block;
 		width: 100%;
 		margin-top: 0.15rem;
 		font-family: "Libre Baskerville", Palatino, Georgia, serif;
-		font-style: italic;
 		font-weight: 400;
 		font-size: clamp(1.15rem, 2vw, 1.4rem);
 		line-height: 1.3;
@@ -872,14 +926,20 @@ function linkedCaption(caption: string, href?: string) {
 			margin-inline: auto;
 		}
 
-		#future-shows-title {
-			grid-column: 1;
+		#group-key {
+			grid-column: 1 / -1;
 			grid-row: 1;
 		}
 
-		#future-shows {
+		#future-shows-title {
 			grid-column: 1;
 			grid-row: 2;
+		}
+
+		#future-shows,
+		#future-shows-empty {
+			grid-column: 1;
+			grid-row: 3;
 			min-width: 0;
 			max-width: none;
 			margin: 0;
@@ -887,7 +947,7 @@ function linkedCaption(caption: string, href?: string) {
 
 		#past-shows-break {
 			grid-column: 2;
-			grid-row: 1;
+			grid-row: 2;
 			display: block;
 			max-width: none;
 			margin: 0;
@@ -906,33 +966,145 @@ function linkedCaption(caption: string, href?: string) {
 			margin: 0.4rem 0 0.85rem;
 		}
 
-		#past-shows {
+		/* The list and its Show more button share a cell, so the button sits right under
+		   the last past show however long Future Shows runs. */
+		.past-column {
 			grid-column: 2;
-			grid-row: 2;
+			grid-row: 3;
 			min-width: 0;
+		}
+
+		#past-shows,
+		#past-shows-empty {
 			max-width: none;
 			margin: 0;
 		}
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.event-card,
-		.event-card > span {
-			transition: none;
-		}
+	.group-key {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.5rem;
+		max-width: 44rem;
+		margin: 0 auto 1.6rem;
 	}
 
-	.next-show .thumbs {
-		--cols: 1;
-		grid-auto-rows: calc(100cqi / 2);
+	.group-key[hidden],
+	.timeline-empty[hidden] {
+		display: none;
 	}
 
-	.next-show .thumbs img {
-		object-fit: contain;
+	.group-key button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		padding: 0.35rem 0.9rem;
+		border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--text);
+		font-family: "Source Sans 3", "Segoe UI", sans-serif;
+		font-size: 0.85rem;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		cursor: pointer;
 	}
 
-	.next-show .thumbs a.portrait {
-		grid-row: auto;
+	.group-key button:hover,
+	.group-key button:focus-visible {
+		border-color: var(--g1, var(--accent));
+	}
+
+	.group-key button[aria-pressed='true'] {
+		border-color: var(--g1, var(--accent));
+		background: color-mix(in srgb, var(--g1, var(--accent)) 16%, transparent);
+	}
+
+	.group-key .swatch {
+		width: 0.6rem;
+		height: 0.6rem;
+		border-radius: 50%;
+		background: var(--g1);
+	}
+
+	.timeline-empty {
+		max-width: 44rem;
+		margin: 0 auto 1.2rem;
+		color: var(--text);
+		font-style: italic;
+		opacity: 0.75;
+	}
+
+	/* Year headings are added by the script, so they need :global() to be styled. */
+	.timeline :global(li.year-break) {
+		display: grid;
+		grid-template-columns: 0.85rem minmax(0, 1fr);
+		column-gap: 0.95rem;
+		margin: 1.6rem 0 0.9rem;
+	}
+
+	.timeline :global(li.year-break:first-child) {
+		margin-top: 0;
+	}
+
+	.timeline :global(.next-tag) {
+		padding: 0.05rem 0.5rem;
+		border-radius: 999px;
+		background: var(--g1, var(--accent));
+		color: var(--bg);
+		font-family: "Source Sans 3", "Segoe UI", sans-serif;
+		font-size: 0.7rem;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		align-self: center;
+	}
+
+	.timeline :global(li[hidden]),
+	.show-more[hidden],
+	html.js .timeline :global(.year) {
+		display: none;
+	}
+
+	.timeline :global(.year-break h3) {
+		grid-column: 2;
+		display: flex;
+		align-items: center;
+		gap: 0.8rem;
+		margin: 0;
+		font-family: "Libre Baskerville", Palatino, Georgia, serif;
+		font-style: italic;
+		font-weight: 400;
+		font-size: 1.15rem;
+		line-height: 1;
+		color: var(--accent);
+	}
+
+	.timeline :global(.year-break h3::after) {
+		content: "";
+		flex: 1;
+		height: 1px;
+		background: color-mix(in srgb, var(--accent) 35%, transparent);
+	}
+
+	.show-more {
+		display: block;
+		margin: 0.2rem auto 0;
+		padding: 0.45rem 1.2rem;
+		border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--accent);
+		font-family: "Libre Baskerville", Palatino, Georgia, serif;
+		font-size: 1rem;
+		cursor: pointer;
+	}
+
+	.show-more:hover,
+	.show-more:focus-visible {
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
 	}
 
 	.thumbs a[hidden] {
@@ -1013,12 +1185,6 @@ function linkedCaption(caption: string, href?: string) {
 
 	.thumbs a.poster img {
 		object-fit: contain;
-	}
-
-	.next-show .thumbs a.is-struck {
-		box-shadow:
-			0 0 0 2px #fff,
-			0 0 32px 10px rgba(190, 220, 255, 0.95);
 	}
 
 	:global(.storm) {
@@ -1289,10 +1455,6 @@ function linkedCaption(caption: string, href?: string) {
 	@media (max-width: 720px) {
 		.thumbs {
 			--cols: 1;
-		}
-
-		.next-show .stage {
-			width: min(100% - 1.3rem, 80rem);
 		}
 
 		.copy p {

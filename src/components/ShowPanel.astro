@@ -1,0 +1,393 @@
+---
+/**
+ * The details that open under a show on the Music & Theater timeline:
+ * when and where, who's performing, the program, one main link, and a
+ * small image that opens full screen.
+ */
+import type { ProjectItem } from '../data/portfolio';
+
+interface Props {
+	project: ProjectItem;
+	portrait: boolean;
+}
+
+const { project, portrait } = Astro.props;
+
+const match = project.startsAt?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+let when = '';
+if (match) {
+	const [year, month, day, hour24] = [1, 2, 3, 4].map((i) => Number(match[i]));
+	const date = new Date(Date.UTC(year, month - 1, day));
+	const weekday = date.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+	const monthName = date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+	const time = project.times ?? `${hour24 % 12 || 12}:${match[5]}${hour24 >= 12 ? 'pm' : 'am'}`;
+	when = project.schedule ?? `${weekday}, ${monthName} ${day}, ${year} · ${time}`;
+}
+
+const mapHref = project.address
+	? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${project.venue ?? ''}, ${project.address}`)}`
+	: undefined;
+
+// Pieces you're in stand out from the rest of the program, with a tag naming your part.
+const program = project.program ?? [];
+const hasMine = program.some((piece) => piece.mine);
+const verb = project.groups?.[0] === 'choir' ? 'Singing' : 'Playing';
+const mineTag = (mine: true | string) => (mine === true ? verb : `${verb} · ${mine}`);
+
+// Upcoming shows lead with tickets; once a show is past, the same link reads as its event page.
+const mainHref = project.ticketsHref ?? project.href;
+const isTickets = Boolean(project.ticketsHref) || /ticket|eventbrite/i.test(project.href ?? '');
+const upcomingLabel = isTickets ? 'Tickets' : 'Details';
+
+// "Who" only earns a line when it adds someone beyond the ensemble the dot already shows.
+const who = project.performers && !/^Yale (Symphony Orchestra|Glee Club)$/.test(project.performers) ? project.performers : undefined;
+
+// Where: venue and city, linked to the map; the street address stays in the map link.
+const city = (project.address ?? '')
+	.split(', ')
+	.filter((part) => !/\d/.test(part) || /^[A-Z]{2} \d{5}$/.test(part))
+	.map((part) => part.replace(/ \d{5}$/, ''))
+	.filter((part, i, parts) => !(part === 'CT' && i === parts.length - 1))
+	.join(', ');
+const place = [project.venue, city].filter(Boolean).join(', ');
+---
+
+<div class="event-panel" id={`${project.id}-panel`} role="region" aria-label={`${project.title} details`}>
+	<div class:list={['panel', { 'has-image': project.image }]}>
+		{
+			project.image && (
+				<a class:list={['thumb', { portrait }]} href={`#${project.id}`} aria-label={`View ${project.title} image full screen`}>
+					<img src={project.image} alt="" loading="lazy" width="800" height="400" />
+				</a>
+			)
+		}
+		<div class="body">
+			<dl class="facts">
+				{
+					when && (
+						<div>
+							<dt>When</dt>
+							<dd>{when}</dd>
+						</div>
+					)
+				}
+				{
+					project.venue && (
+						<div>
+							<dt>Where</dt>
+							<dd>{mapHref ? <a href={mapHref} target="_blank" rel="noreferrer">{place}</a> : place}</dd>
+						</div>
+					)
+				}
+				{
+					who && (
+						<div>
+							<dt>Who</dt>
+							<dd>{who}</dd>
+						</div>
+					)
+				}
+				{
+					project.admission && (
+						<div>
+							<dt>Admission</dt>
+							<dd>{project.admission}</dd>
+						</div>
+					)
+				}
+				{
+					!project.startsAt && (
+						<div>
+							<dt>About</dt>
+							<dd>{project.caption}</dd>
+						</div>
+					)
+				}
+			</dl>
+			{
+				program.length > 0 && (
+					<div class="program">
+						<h4>Program</h4>
+						<ol class:list={{ 'has-mine': hasMine }}>
+							{program.map((piece) => (
+								<li class:list={{ mine: piece.mine }}>
+									<span class="composer">{piece.composer}</span>
+									<span class="work">
+										{piece.work}
+										{piece.mine && <span class="mine-tag">{mineTag(piece.mine)}</span>}
+									</span>
+								</li>
+							))}
+						</ol>
+					</div>
+				)
+			}
+			{
+				mainHref && (
+					<a class="main-link" href={mainHref} target="_blank" rel="noreferrer">
+						<span class="if-upcoming">{upcomingLabel}</span>
+						<span class="if-past">Details</span>
+						<span aria-hidden="true"> ↗</span>
+					</a>
+				)
+			}
+		</div>
+	</div>
+</div>
+
+<style>
+	.event-panel {
+		grid-row: 3;
+		grid-column: 1;
+		z-index: 2;
+		min-width: 0;
+		/* The row above opens and closes on click; the panel itself doesn't. */
+		cursor: auto;
+	}
+
+	/* With JavaScript the panel is closed until its show is opened. */
+	:global(html.js) .event-panel {
+		display: grid;
+		grid-template-rows: 0fr;
+		opacity: 0;
+		transition:
+			grid-template-rows 0.38s cubic-bezier(0.2, 0.75, 0.2, 1),
+			opacity 0.25s ease;
+	}
+
+	:global(html.js .event.is-open) .event-panel {
+		grid-template-rows: 1fr;
+		opacity: 1;
+	}
+
+	.panel {
+		min-height: 0;
+		overflow: hidden;
+	}
+
+	.panel.has-image {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.9rem;
+	}
+
+	.panel > * {
+		min-width: 0;
+	}
+
+	/* Spacing lives on the children, so a closed panel collapses to nothing. */
+	.panel > :first-child {
+		margin-top: 0.75rem;
+	}
+
+	.thumb {
+		display: block;
+		justify-self: start;
+		width: min(100%, 15rem);
+		border-radius: 0.7rem;
+		overflow: hidden;
+		background: #101426;
+		cursor: zoom-in;
+	}
+
+	.thumb img {
+		display: block;
+		width: 100%;
+		height: auto;
+		aspect-ratio: 2 / 1;
+		object-fit: cover;
+		transition: transform 180ms ease;
+	}
+
+	.thumb.portrait {
+		width: min(100%, 9.5rem);
+	}
+
+	.thumb.portrait img {
+		aspect-ratio: 3 / 4;
+		object-fit: cover;
+	}
+
+	.thumb:hover img,
+	.thumb:focus-visible img {
+		transform: scale(1.04);
+	}
+
+	@media (min-width: 560px) {
+		.panel.has-image {
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: start;
+			gap: 1.1rem;
+		}
+
+		.panel.has-image > * {
+			margin-top: 0.75rem;
+		}
+
+		.thumb {
+			width: 11rem;
+		}
+
+		.thumb.portrait {
+			width: 7.5rem;
+		}
+	}
+
+	.body {
+		display: grid;
+		gap: 0.85rem;
+		padding-bottom: 0.4rem;
+		font-family: "Source Sans 3", "Segoe UI", sans-serif;
+		font-size: 0.98rem;
+		line-height: 1.45;
+		color: var(--text);
+	}
+
+	.facts {
+		display: grid;
+		gap: 0.45rem;
+		margin: 0;
+	}
+
+	.facts div {
+		display: grid;
+		grid-template-columns: 5.4rem minmax(0, 1fr);
+		gap: 0.6rem;
+	}
+
+	.facts dt {
+		padding-top: 0.12rem;
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--accent);
+	}
+
+	.facts dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.facts a {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+		text-underline-offset: 0.18em;
+	}
+
+	.facts a:hover,
+	.facts a:focus-visible {
+		text-decoration-color: currentColor;
+	}
+
+	.program h4 {
+		margin: 0 0 0.35rem;
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--accent);
+	}
+
+	.program ol {
+		display: grid;
+		gap: 0.3rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.program li {
+		display: grid;
+		grid-template-columns: 5.4rem minmax(0, 1fr);
+		gap: 0.6rem;
+	}
+
+	/* Every row has the same inset, so marked and unmarked pieces line up. */
+	.program li {
+		padding-left: 0.55rem;
+		border-left: 3px solid transparent;
+	}
+
+	.has-mine li:not(.mine) {
+		opacity: 0.62;
+	}
+
+	.program li.mine {
+		border-left-color: var(--g1, var(--accent));
+	}
+
+	.mine-tag {
+		display: inline-block;
+		margin-left: 0.5rem;
+		padding: 0.05rem 0.5rem;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--g1, var(--accent)) 20%, transparent);
+		color: var(--text);
+		font-family: "Source Sans 3", "Segoe UI", sans-serif;
+		font-style: normal;
+		font-size: 0.7rem;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		vertical-align: 0.1em;
+	}
+
+	.composer {
+		font-weight: 600;
+	}
+
+	.work {
+		font-family: "Libre Baskerville", Palatino, Georgia, serif;
+		font-style: italic;
+		font-size: 0.92rem;
+	}
+
+	.main-link {
+		justify-self: start;
+		display: inline-flex;
+		align-items: center;
+		padding: 0.45rem 1.1rem;
+		border-radius: 999px;
+		background: var(--accent);
+		color: var(--bg);
+		font-weight: 600;
+		font-size: 0.92rem;
+		text-decoration: none;
+	}
+
+	.main-link:hover,
+	.main-link:focus-visible {
+		background: color-mix(in srgb, var(--accent) 85%, var(--text));
+	}
+
+	/* Which label the link shows depends on which list the show sits in. */
+	.if-past {
+		display: none;
+	}
+
+	:global(#past-shows) .if-upcoming {
+		display: none;
+	}
+
+	:global(#past-shows) .if-past {
+		display: inline;
+	}
+
+	@media (max-width: 420px) {
+		.facts div,
+		.program li {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.05rem;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		:global(html.js) .event-panel,
+		.thumb img {
+			transition: none;
+		}
+	}
+</style>
