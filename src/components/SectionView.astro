@@ -95,10 +95,13 @@ const overlays = [
 	...extras.flatMap((extra) =>
 		extra.projects.map((project) => ({ ...project, close: `#${extra.id}` })),
 	),
-].map((project) => ({
-	...project,
-	captionParts: linkedCaption(project.caption, project.href),
-}));
+]
+	// A show without a picture has nothing to open full screen.
+	.filter((project) => project.image)
+	.map((project) => ({
+		...project,
+		captionParts: linkedCaption(project.caption, project.href),
+	}));
 
 const undated = section.projects.filter((project) => !project.startsAt);
 
