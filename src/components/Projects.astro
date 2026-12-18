@@ -3,7 +3,7 @@ import Header from './Header.astro';
 import { nav, sections } from '../data/portfolio';
 
 const shows = (sections.find((section) => section.slug === 'music-and-theater')?.projects ?? [])
-	.filter((project) => project.startsAt)
+	.filter((project) => project.startsAt && project.image)
 	.slice()
 	.sort((a, b) => Date.parse(a.startsAt!) - Date.parse(b.startsAt!));
 

@@ -405,6 +405,31 @@ export const sections: PortfolioSection[] = [
 				role: 'Violin II',
 			},
 			{
+				id: 'yso-ceid',
+				groups: ['orchestra'],
+				title: 'YSO × CEID Concert',
+				image: '',
+				caption:
+					'Yale Symphony Orchestra, February 19, 2027, at 7:00pm at the Yale Center for Engineering Innovation and Design.',
+				startsAt: '2027-02-19T19:00:00-05:00',
+				venue: 'Yale Center for Engineering Innovation and Design',
+				address: '15 Prospect St, New Haven, CT 06511',
+				role: 'Violin II',
+			},
+			{
+				id: 'three-choirs',
+				groups: ['choir'],
+				title: 'Three Choirs Concert',
+				image: '/images/glee-club.jpg',
+				caption:
+					'Yale Glee Club with the Yale Camerata and Yale Schola Cantorum, February 20, 2027, at 7:30pm in Woolsey Hall.',
+				startsAt: '2027-02-20T19:30:00-05:00',
+				venue: 'Woolsey Hall',
+				address: '500 College St, New Haven, CT 06511',
+				performers: 'Yale Glee Club with the Yale Camerata and Yale Schola Cantorum',
+				role: 'Tenor II',
+			},
+			{
 				id: 'orientation',
 				groups: ['theater'],
 				title: 'Orientation',
@@ -436,6 +461,24 @@ export const sections: PortfolioSection[] = [
 					{ composer: 'Shostakovich', work: 'Symphony No. 7 in C major, Op. 60 “Leningrad”' },
 				],
 				role: 'Violin II',
+			},
+			{
+				id: 'beethoven-9',
+				groups: ['choir'],
+				title: 'Beethoven 9 with the Yale Philharmonia',
+				image: '/images/glee-club.jpg',
+				caption:
+					'Yale Philharmonia with the Yale Glee Club, April 9, 2027, at 7:30pm in Woolsey Hall. Details can be found here.',
+				href: 'https://ism.yale.edu/events/2027-04-09-yale-schola-cantorum-guest-appearance-with-yale-philharmonia-for-beethovens-9th',
+				ticketsHref: 'https://music-tickets.yale.edu/978/27199',
+				startsAt: '2027-04-09T19:30:00-04:00',
+				venue: 'Woolsey Hall',
+				address: '500 College St, New Haven, CT 06511',
+				performers: 'Yale Philharmonia with the Yale Glee Club',
+				role: 'Tenor II',
+				program: [
+					{ composer: 'Beethoven', work: 'Symphony No. 9 in D minor, Op. 125' },
+				],
 			},
 			{
 				id: 'death-transfiguration',
