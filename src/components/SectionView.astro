@@ -161,6 +161,7 @@ function linkedCaption(caption: string, href?: string) {
 					<h2 id="future-shows-title" data-rise hidden={upcoming.length === 0}>
 						Future Shows
 					</h2>
+					<div class="future-column">
 					<ol class="timeline" id="future-shows" hidden={upcoming.length === 0}>
 						{
 							upcoming.map((project) => (
@@ -181,6 +182,10 @@ function linkedCaption(caption: string, href?: string) {
 						}
 					</ol>
 					<p class="timeline-empty" id="future-shows-empty" hidden></p>
+					<button type="button" class="show-more" id="future-shows-more" aria-controls="future-shows" aria-expanded="false" hidden>
+						Show more
+					</button>
+					</div>
 					<div class="timeline-break" id="past-shows-break" hidden={past.length + undated.length === 0}>
 						<h2 id="past-shows-title" data-rise>Past Shows</h2>
 					</div>
@@ -398,13 +403,16 @@ function linkedCaption(caption: string, href?: string) {
 						pastList.hidden = older.length === 0;
 						if (pastBreak) pastBreak.hidden = older.length === 0;
 
-						var moreButton = document.getElementById('past-shows-more');
-						var key = document.getElementById('group-key');
+												var key = document.getElementById('group-key');
 						var futureEmpty = document.getElementById('future-shows-empty');
 						var pastEmpty = document.getElementById('past-shows-empty');
-						var pastShown = 5;
 						var filter = 'all';
-						var expanded = false;
+						// Each column shows its first five matching shows, with a button for the rest.
+						var shownAtFirst = 5;
+						var columns = [
+							{ list: futureList, shows: soon, button: document.getElementById('future-shows-more'), expanded: false },
+							{ list: pastList, shows: older, button: document.getElementById('past-shows-more'), expanded: false },
+						];
 
 						var matches = function (show) {
 							if (filter === 'all') return true;
@@ -445,31 +453,34 @@ function linkedCaption(caption: string, href?: string) {
 						};
 
 						var render = function () {
-							var futureCount = layout(futureList, null);
-							var pastCount = layout(pastList, expanded ? null : pastShown);
-							emptyNote(futureEmpty, futureList, soon.length, futureCount, 'upcoming');
-							emptyNote(pastEmpty, pastList, older.length, pastCount, 'past');
-							if (moreButton) {
-								var extraShows = pastCount - pastShown;
-								moreButton.hidden = extraShows <= 0;
-								moreButton.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-								moreButton.textContent = expanded ? 'Show fewer' : 'Show ' + extraShows + ' more';
-							}
+							var counts = columns.map(function (column) {
+								var count = layout(column.list, column.expanded ? null : shownAtFirst);
+								if (column.button) {
+									var extraShows = count - shownAtFirst;
+									column.button.hidden = extraShows <= 0;
+									column.button.setAttribute('aria-expanded', column.expanded ? 'true' : 'false');
+									column.button.textContent = column.expanded ? 'Show fewer' : 'Show ' + extraShows + ' more';
+								}
+								return count;
+							});
+							emptyNote(futureEmpty, futureList, soon.length, counts[0], 'upcoming');
+							emptyNote(pastEmpty, pastList, older.length, counts[1], 'past');
 						};
 
-						if (moreButton) {
-							moreButton.addEventListener('click', function () {
-								expanded = !expanded;
+						columns.forEach(function (column) {
+							if (!column.button) return;
+							column.button.addEventListener('click', function () {
+								column.expanded = !column.expanded;
 								render();
-								if (expanded) {
-									var matching = older.filter(matches);
-									var firstExtra = matching[pastShown] && matching[pastShown].querySelector('.event-toggle');
+								if (column.expanded) {
+									var matching = column.shows.filter(matches);
+									var firstExtra = matching[shownAtFirst] && matching[shownAtFirst].querySelector('.event-toggle');
 									if (firstExtra) firstExtra.focus({ preventScroll: true });
-								} else if (pastList.getBoundingClientRect().bottom < 0) {
-									pastList.scrollIntoView({ block: 'end' });
+								} else if (column.list.getBoundingClientRect().bottom < 0) {
+									column.list.scrollIntoView({ block: 'end' });
 								}
 							});
-						}
+						});
 
 						// The key doubles as a filter; it only appears when there are groups to choose between.
 						if (key && key.querySelectorAll('button').length > 2) {
@@ -478,7 +489,9 @@ function linkedCaption(caption: string, href?: string) {
 								var choice = event.target.closest('button[data-group]');
 								if (!choice) return;
 								filter = choice.getAttribute('data-group');
-								expanded = false;
+								columns.forEach(function (column) {
+									column.expanded = false;
+								});
 								Array.prototype.forEach.call(key.querySelectorAll('button'), function (button) {
 									button.setAttribute('aria-pressed', button === choice ? 'true' : 'false');
 								});
@@ -555,7 +568,7 @@ function linkedCaption(caption: string, href?: string) {
 						return;
 					}
 					// A show folded away under "Show more" needs the list expanded first.
-					var more = document.getElementById('past-shows-more');
+					var more = item.parentElement && document.querySelector('.show-more[aria-controls="' + item.parentElement.id + '"]');
 					if (item.hidden && more && more.getAttribute('aria-expanded') !== 'true') more.click();
 					if (!item.hidden) openShow(item, true);
 				};
@@ -936,11 +949,14 @@ function linkedCaption(caption: string, href?: string) {
 			grid-row: 2;
 		}
 
-		#future-shows,
-		#future-shows-empty {
+		.future-column {
 			grid-column: 1;
 			grid-row: 3;
 			min-width: 0;
+		}
+
+		#future-shows,
+		#future-shows-empty {
 			max-width: none;
 			margin: 0;
 		}
